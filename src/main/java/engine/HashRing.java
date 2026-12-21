@@ -18,11 +18,15 @@ public final class HashRing {
         catch (NoSuchAlgorithmException e) { throw new AssertionError(e); }
     }
     public synchronized void add(String node) {
+        add(node, 1);
+    }
+    public synchronized void add(String node, int weight) {
         Objects.requireNonNull(node);
+        if (weight < 1 || (long) weight * replicas > 100000) throw new IllegalArgumentException("weight");
         if (nodes.containsKey(node)) return;
         List<Long> positions = new ArrayList<>();
         Set<Long> pending = new HashSet<>();
-        for (int i=0; i<replicas; i++) {
+        for (int i=0; i<replicas * weight; i++) {
             long p = hash(node.length()+":"+node+":"+i);
             if (ring.containsKey(p) || !pending.add(p)) throw new IllegalStateException("Hash collision");
             positions.add(p);
@@ -37,6 +41,23 @@ public final class HashRing {
         if (ring.isEmpty()) return Optional.empty();
         var e = ring.ceilingEntry(hash(key));
         return Optional.of((e == null ? ring.firstEntry() : e).getValue());
+    }
+    public synchronized List<String> locateReplicas(String key, int count) {
+        Objects.requireNonNull(key);
+        if (count < 1) throw new IllegalArgumentException("count");
+        int target = Math.min(count, nodes.size());
+        if (target == 0) return List.of();
+        long position = hash(key);
+        Set<String> selected = new LinkedHashSet<>();
+        for (String node : ring.tailMap(position, true).values()) {
+            selected.add(node);
+            if (selected.size() == target) return List.copyOf(selected);
+        }
+        for (String node : ring.headMap(position, false).values()) {
+            selected.add(node);
+            if (selected.size() == target) break;
+        }
+        return List.copyOf(selected);
     }
     public synchronized Map<String, Long> distribution(Collection<String> keys) {
         Map<String, Long> result = new TreeMap<>();
