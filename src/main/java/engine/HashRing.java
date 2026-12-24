@@ -59,6 +59,19 @@ public final class HashRing {
         }
         return List.copyOf(selected);
     }
+    public synchronized Map<String,Double> ownership(){
+        var result=new TreeMap<String,Double>();
+        nodes.keySet().forEach(n->result.put(n,0.0));
+        if(ring.isEmpty())return Collections.unmodifiableMap(result);
+        long previous=ring.lastKey();
+        for(var entry:ring.entrySet()){
+            long distance=entry.getKey()-previous;
+            double fraction=ring.size()==1?1.0:Math.scalb((double)(distance>>>1)*2+(distance&1),-64);
+            result.merge(entry.getValue(),fraction,Double::sum);
+            previous=entry.getKey();
+        }
+        return Collections.unmodifiableMap(result);
+    }
     public synchronized Map<String, Long> distribution(Collection<String> keys) {
         Map<String, Long> result = new TreeMap<>();
         nodes.keySet().forEach(n -> result.put(n,0L));
